@@ -45,6 +45,7 @@ Or as a Claude Code plugin:
 | [`paperwork-spaces`](./skills/paperwork-spaces) | Persistent, semantically searchable containers; space-scoped everything |
 | [`paperwork-runs`](./skills/paperwork-runs) | The shared run lifecycle: polling, filtering, keep, cancel, delete, TTL |
 | [`paperwork-agents`](./skills/paperwork-agents) | Long-lived document agents: approvals, human tasks, steering, streaming, automations |
+| [`paperwork-sessions`](./skills/paperwork-sessions) | Work sessions: named agents on a shared timeline, streaming, approvals, artifacts |
 | [`paperwork-webhooks`](./skills/paperwork-webhooks) | Event delivery, ES256 verification, delivery debugging |
 
 ## The house style these skills teach

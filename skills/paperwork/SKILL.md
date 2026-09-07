@@ -95,6 +95,7 @@ Paperwork exists so you never load a document into context — it is very good a
 | Word comments (read, add, reply, resolve) | `/v1/redline/{sid}/comments` (curl; no CLI subcommand yet) | paperwork-redline |
 | Persistent, searchable file container | `paperwork spaces` | paperwork-spaces |
 | Poll/keep/cancel/list runs | `paperwork runs` | paperwork-runs |
+| A named agent, files and a person on one timeline | `paperwork work-sessions` | paperwork-sessions |
 | Long-lived document agents + automations | `paperwork agents` | paperwork-agents |
 | Event delivery | `paperwork webhooks` | paperwork-webhooks |
 

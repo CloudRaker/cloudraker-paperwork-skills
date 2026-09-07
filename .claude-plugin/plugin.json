@@ -1,8 +1,8 @@
 {
   "name": "paperwork",
   "displayName": "CloudRaker Paperwork",
-  "description": "Skills for the CloudRaker Paperwork CLI: parse, extract, classify, split, redact, fill, sign, compose, redline, pipelines, spaces, agents, and webhooks.",
-  "version": "0.4.0",
+  "description": "Skills for the CloudRaker Paperwork CLI: parse, extract, classify, split, redact, fill, sign, compose, redline, pipelines, spaces, agents, work sessions, and webhooks.",
+  "version": "0.5.0",
   "author": {
     "name": "CloudRaker",
     "url": "https://www.cloudraker.com"
@@ -26,6 +26,7 @@
     "./skills/paperwork-spaces",
     "./skills/paperwork-runs",
     "./skills/paperwork-agents",
+    "./skills/paperwork-sessions",
     "./skills/paperwork-webhooks"
   ]
 }

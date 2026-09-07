@@ -76,10 +76,10 @@ Poll instead when a stream is awkward:
 
 ```bash
 while :; do
-  S=$(paperwork work-sessions get-work-session --id ws_… --format json --query data.status)
-  [ "$S" = '"working"' ] || break
-  sleep 10
+  S=$(paperwork work-sessions get-work-session --id ws_… --format json | jq -r .data.status)
+  case "$S" in open|working) sleep 10 ;; *) break ;; esac
 done
+echo "$S"   # waiting → a person is needed; done → it settled
 paperwork work-sessions list-work-session-entries --id ws_… --after-seq 0
 ```
 

@@ -30,7 +30,9 @@ paperwork redline get-redline-session --session-id $SID
 # 3. Read the document as anchored blocks (p0, p1, …)
 paperwork redline get-redline-content --session-id $SID --view accepted
 
-# 4. Apply edits — see the KNOWN BUG below before running this
+# 4. Apply edits (body shapes below)
+paperwork redline apply-redline-edits --session-id $SID \
+  --json '{"op":"replace","anchorText":"thirty (30) days","replacement":"sixty (60) days"}'
 # 5. Accept/reject suggestions — see "Suggestions" below
 # 6. Export — session stays open; flush is repeatable (checkpoint long jobs)
 paperwork redline flush-redline-session --session-id $SID --json '{"fileId": "msa.docx"}'
@@ -46,32 +48,23 @@ Nothing is stored until flush. `fileId` on flush accepts the original file's nam
 A successful edit answers with what it did — use `blockIds` and `trackedChangeIds` to verify placement:
 
 ```json
-{"revision": 1,
- "result": {"op": "replace", "replacements": 1, "blockIds": ["p3"], "trackedChangeIds": ["tc0", "tc1"]},
- "summary": {"paragraphCount": 114, "comments": 38, "trackedChanges": 24}}
+{
+  "revision": 1,
+  "result": {
+    "op": "replace",
+    "replacements": 1,
+    "blockIds": ["p3"],
+    "trackedChangeIds": ["tc0", "tc1"]
+  },
+  "summary": { "paragraphCount": 114, "comments": 38, "trackedChanges": 24 }
+}
 ```
 
 A tracked `replace` creates TWO changes: a `del` of the old text and an `ins` of the new.
 
-### KNOWN BUG (CLI ≤0.0.1): `apply-redline-edits` rejects every documented body
+### Edit bodies
 
-The CLI's embedded schema for the edit body collapsed to `{"op"}` only, so this **fails locally** before any request is sent:
-
-```bash
-paperwork redline apply-redline-edits --session-id $SID \
-  --json '{"op":"replace","anchorText":"…","replacement":"…"}'
-# → 400 validationError: anchorText: Unknown property. Valid properties: ["op"]
-```
-
-Do NOT retry variations: `--params` puts the extra fields in the query string (server 400s), and there is no flag to skip local validation. **The server itself is fine.** Workaround — send the exact same body with curl:
-
-```bash
-curl -sf -X POST "https://api.cloudraker.com/v1/redline/$SID/edits" \
-  -H "authorization: Bearer $PAPERWORK_TOKEN" -H "content-type: application/json" \
-  -d '{"op":"replace","anchorText":"thirty (30) days","replacement":"sixty (60) days"}'
-```
-
-Same body shapes for the other ops:
+Send each body with `apply-redline-edits --json`, as in step 4 above. The body shapes of the other ops:
 
 ```json
 {"op": "deleteText", "anchorText": "…exact text…"}
@@ -82,7 +75,7 @@ Same body shapes for the other ops:
 
 Note the `fill` op takes `fields`, not `replacements`. Optional on any op: `occurrence` (1-based match picker), `all` (every match), `tracked`, `author`.
 
-Every other redline command (open, content, suggestions, accept, reject, bulk apply, revisions, flush) works through the CLI as documented.
+Every redline command (open, content, edits, suggestions, accept, reject, bulk apply, revisions, flush) works through the CLI as documented.
 
 ## Suggestions — ids are POSITIONAL, always re-read first
 

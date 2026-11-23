@@ -26,7 +26,7 @@ export PAPERWORK_TOKEN="<api key>"   # a .env in the cwd is auto-loaded too
 
 Verify: `paperwork --version`, then `paperwork files list-files --limit 1` (any 200 means auth works).
 
-If that check fails with a 401, run `paperwork auth login` (needs a human to approve in the browser — ask the user to run it if you cannot). For unattended use ask the user for an API key instead — they can create one at **https://app.cloudraker.com/admin/api-keys** — then export it as `PAPERWORK_TOKEN` (or put it in the project's `.env`) and re-run the check. Never guess or reuse a token from elsewhere.
+If that check fails with a 401, run `paperwork auth login` (needs a human to approve in the browser — ask the user to run it if you cannot). For unattended use ask the user for an API key instead — they can create one at **https://console.cloudraker.com/admin/api-keys** — then export it as `PAPERWORK_TOKEN` (or put it in the project's `.env`) and re-run the check. Never guess or reuse a token from elsewhere.
 
 ## Wait vs poll
 

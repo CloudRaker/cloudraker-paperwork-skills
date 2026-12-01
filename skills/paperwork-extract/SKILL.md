@@ -1,25 +1,23 @@
 ---
 name: paperwork-extract
 description: |
-  JSON-Schema extraction with per-field citations over documents or audio via the Paperwork CLI — invoices, contracts, forms, transcripts to structured JSON with provenance. Use whenever the user wants specific fields or data out of files.
+  Extract structured JSON with citations from documents or audio with `npx rakerun paperwork extract` on CloudRaker API v2: invoices, contracts, forms and transcripts to fields with their source. Use whenever the user wants specific fields or data out of files.
 allowed-tools:
-  - Bash(paperwork *)
+  - Bash(npx rakerun *)
 ---
 
-# paperwork extract
+# Extract
 
-`POST /v1/extract` — grounded structured extraction. One file or many, schema-driven or inferred.
+`extract` returns the fields that you ask for, each with its source. It creates one job on API v2 (`POST /v2/extract`). One file or up to 100 files, with a schema or with no schema.
 
 ## Quick start
 
 ```bash
-# --file takes a local path (uploaded first), a file id or name, or a URL.
-# --schema takes inline JSON or a path to a .json file.
-paperwork extract --file ./fw9.pdf --schema ./fields.schema.json --params '{"citations": true}'
+# No schema: Paperwork finds the fields itself
+npx rakerun paperwork extract https://www.irs.gov/pub/irs-pdf/fw9.pdf --wait --json | jq '.output.output'
 
-# Or spell the whole body out:
-paperwork extract extract --json '{
-  "file": {"url": "https://www.irs.gov/pub/irs-pdf/fw9.pdf"},
+# A schema and citations
+npx rakerun paperwork extract https://www.irs.gov/pub/irs-pdf/fw9.pdf --wait --json --options '{
   "schema": {
     "type": "object",
     "properties": {
@@ -28,47 +26,57 @@ paperwork extract extract --json '{
     }
   },
   "citations": true
-}'
+}' | jq '.output.output'
 ```
 
-**Wait vs poll:** for a digital-text PDF, waiting (the default 60s hold) is fine — one call, done. For scans, audio, or multi-file runs, add `--wait 0` and poll `paperwork runs get-run --id exr_… --wait 0` every 10s until terminal (loop in the `paperwork` skill).
+The CLI reads a local file, an https URL or a stored file id (`--file-id <id>`). It uploads a local file to API v2 first (50 MiB at most).
 
-**This is the context-saver.** Extract returns just the fields you asked for, with citations — never parse a document and read its text to find values yourself.
+**This command keeps documents out of your context.** It returns only the fields that you ask for. Do not parse a document and read its text to find values.
 
-## Three ways to shape the output (send at most one)
+## Shape the output (send one at most)
 
-- **`schema`** — inline JSON Schema in the extraction dialect. Make leaf types nullable (`["string","null"]`) so absent values come back `null`, not hallucinated.
-- **`action`** — a saved extract config by id or slug (`paperwork configs create-extract-config`). Inline fields (`instructions`, `unit`, `judge`, …) deep-merge over it, inline wins.
-- **neither** — schema is inferred from the documents; steer with `hints` in prose. The finished run reports the inferred shape as `config.schema` — save it as a config for the next run.
+- **`schema`**: a JSON Schema object. Make each leaf type nullable (`["string", "null"]`). Then a missing value comes back `null` and is not invented.
+- **`action`**: a saved config, by id or slug. API v2 cannot create or change a saved config yet. Use one only if the organization already has it.
+- **Neither**: Paperwork infers the schema from the documents. Guide it with `hints`, a short text.
 
-## Reading the result
+The other body fields:
 
-- `output.value` — single document; `output.documents[]` — one entry per file.
-- `citations: true` → `output.citations` maps each field to `fileId` + page + bbox (or timecode for audio), or `notFound: true`. Always request citations when correctness matters — a cited value is checkable, an uncited one is a guess.
-- `--output-param inline` adds each source's parsed `markdown`/`json` (≤ 1 MiB combined, else URLs only).
+| Field          | Use                                                                              |
+| -------------- | -------------------------------------------------------------------------------- |
+| `citations`    | `true` grounds each value in the source: the file, the page and the box.         |
+| `judge`        | `true` scores each value. It needs `citations`.                                  |
+| `instructions` | A text that guides the extraction.                                               |
+| `unit`         | `per_document`, `across_documents` or `rows_per_document`.                        |
 
-## Batch: same shape over up to 100 files
+Ask for citations when correctness matters. A cited value can be checked. A value with no citation is a guess.
+
+## Read the result
+
+The result is in `output.output`. For one file, the values are in `output.output.value`. For many files, there is one entry for each file in `output.output.documents`. With citations, `output.output.citations` maps each field to its source, or marks it as not found.
 
 ```bash
-# 1. Save the shape once
-paperwork configs create-extract-config --json '{"name": "invoice-fields", "config": {"schema": {...}}}'
-
-# 2. Fan out — always async, 202 immediately, one run id per file
-paperwork extract extract-batch --json '{
-  "action": "invoice-fields",
-  "files": [{"id": "…"}, {"id": "…"}],
-  "metadata": {"batch": "2026-08-invoices"}
-}'
+npx rakerun jobs get <job id> --json | jq '.output.output.value'
 ```
 
-There is no batch object — poll each run, or list them together: `paperwork runs list-runs --object extract_run --params '{"metadata.batch": "2026-08-invoices"}' --page-all`. A saved `action` is required for batch; inline schemas are single-call only. The whole batch costs one request against your rate limit.
+## Many files
+
+Give up to 100 files in one command. All the files use the same schema.
+
+```bash
+npx rakerun paperwork extract https://example.com/a.pdf https://example.com/b.pdf \
+  --file-id <id> --async --json --options '{"schema": {...}, "citations": true}'
+npx rakerun jobs get <job id> --wait --json
+```
+
+Many files take longer. Use `--async`, then `npx rakerun jobs get <id> --wait`. API v2 has no batch route that makes one job for each file. To get one job for each file, run one command for each file.
 
 ## Tips
 
-- Register files first and extract by id — re-runs with a tweaked schema then skip parsing entirely.
-- Per-file result inside a batch is independent: one `{file, error}` entry doesn't fail the rest.
+- Keep each schema small: only the fields that the person needs.
+- Show the values to the person as a table, not as raw JSON.
+- If a value is `null`, tell the person that the document does not have it. Do not guess it.
 
 ## See also
 
-- [paperwork-runs](../paperwork-runs/SKILL.md) — polling, metadata filters, keep
-- [paperwork-pipeline](../paperwork-pipeline/SKILL.md) — extract + redact/fill/sign over one file set
+- [paperwork-classify](../paperwork-classify/SKILL.md): split a packet into documents before you extract
+- [paperwork-runs](../paperwork-runs/SKILL.md): read, list and cancel jobs

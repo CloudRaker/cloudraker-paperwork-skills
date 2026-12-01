@@ -1,20 +1,23 @@
 # CloudRaker Paperwork Skills
 
-Agent skills for the [CloudRaker Paperwork API](https://docs.cloudraker.com) and its `paperwork` CLI, following the [Agent Skills](https://agentskills.io) format. Available as a plugin for Claude Code and OpenAI Codex.
+Agent skills for CloudRaker Paperwork on API v2, through the `rakerun` CLI. They follow the [Agent Skills](https://agentskills.io) format. They are a plugin for Claude Code and OpenAI Codex.
 
-## Install the CLI
+## Sign in
 
 ```bash
-brew install cloudraker/tap/paperwork
-# or
-curl -fsSL https://paperwork.sh | sh
-
-paperwork auth login   # sign in with your CloudRaker account
+npx rakerun login     # opens the browser and stores one API key for the organization
+npx rakerun whoami    # prints the organization when the login works
 ```
 
-`paperwork auth login` runs a browser device-code sign-in (`--no-browser` for headless) and keeps the token refreshed in a local file store. For CI or agents without a browser, use an API key instead: create one at [console.cloudraker.com/admin/api-keys](https://console.cloudraker.com/admin/api-keys) and `export PAPERWORK_TOKEN="<your API key>"` (it overrides the stored login).
+The login stores the key in the CLI profile and prints no token. Each Paperwork command then calls API v2 on the host of the organization (`https://<org>.cloudraker.run/v2`).
 
 ## Install the skills
+
+```bash
+npx rakerun skills add paperwork
+```
+
+Or with the `skills` CLI:
 
 ```bash
 npx skills add cloudraker/cloudraker-paperwork-skills
@@ -27,38 +30,45 @@ Or as a Claude Code plugin:
 /plugin install paperwork
 ```
 
+## Onboarding session
+
+A new person selects **Copy prompt** in the sign-up and pastes the prompt into their agent. The prompt holds an onboarding session link. The session sets up Run, Paperwork or both. The agent signs in with `npx rakerun login --session <id>` and runs a first extraction with `npx rakerun paperwork extract <file> --wait --json` (a local file or an https URL). See [`paperwork-onboarding`](./skills/paperwork-onboarding).
+
+## Files
+
+The CLI reads a local file, an https URL or a stored file id (`--file-id <id>`). It uploads a local file to API v2 first (50 MiB at most).
+
 ## Catalog
 
-| Skill | What it covers |
-| --- | --- |
-| [`paperwork`](./skills/paperwork) | Umbrella: install, auth, the fire-with-`--wait 0`-and-poll-every-10s doctrine, order of operations, capability routing |
-| [`paperwork-parse`](./skills/paperwork-parse) | Documents/audio → markdown + JSON; engine selection (auto/ocr/simple/transcribe/diarize) |
-| [`paperwork-extract`](./skills/paperwork-extract) | JSON-Schema extraction with per-field citations; saved configs; 100-file batches |
-| [`paperwork-classify`](./skills/paperwork-classify) | Document/page classification against a class list; page mode feeds deterministic PDF split |
-| [`paperwork-fill`](./skills/paperwork-fill) | Form-PDF filling from source docs or a `values` object; template library; fill configs |
-| [`paperwork-redact`](./skills/paperwork-redact) | Destructive PII removal from documents and audio |
-| [`paperwork-sign`](./skills/paperwork-sign) | E-signature envelopes: signers, resend, void, audit trail, CC recipients |
-| [`paperwork-compose`](./skills/paperwork-compose) | PDF generation from typst templates: render, batch, bundle authoring, lint, preview |
-| [`paperwork-pipeline`](./skills/paperwork-pipeline) | Several capabilities over one file set, parsed once |
-| [`paperwork-files`](./skills/paperwork-files) | File corpus + tools: upload, convert, split, stitch, render |
-| [`paperwork-redline`](./skills/paperwork-redline) | Tracked-changes editing on .docx: sessions, edits, suggestions, flush |
-| [`paperwork-spaces`](./skills/paperwork-spaces) | Persistent, semantically searchable containers; space-scoped everything |
-| [`paperwork-runs`](./skills/paperwork-runs) | The shared run lifecycle: polling, filtering, keep, cancel, delete, TTL |
-| [`paperwork-agents`](./skills/paperwork-agents) | Long-lived document agents: approvals, human tasks, steering, streaming, automations |
-| [`paperwork-sessions`](./skills/paperwork-sessions) | Work sessions: named agents on a shared timeline, streaming, approvals, artifacts |
-| [`paperwork-webhooks`](./skills/paperwork-webhooks) | Event delivery, ES256 verification, delivery debugging |
+| Skill                                                   | What it covers                                                                     |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [`paperwork`](./skills/paperwork)                       | The start: sign-in, files, the wait flags, the output and which command to use     |
+| [`paperwork-onboarding`](./skills/paperwork-onboarding) | An onboarding session: the interview, the sign-in and a first extraction           |
+| [`paperwork-parse`](./skills/paperwork-parse)           | `parse` (document to Markdown and JSON) and `transcribe` (audio to a transcript)   |
+| [`paperwork-extract`](./skills/paperwork-extract)       | `extract`: JSON Schema extraction with citations, up to 100 files                   |
+| [`paperwork-classify`](./skills/paperwork-classify)     | `classify` (a label for each document or page) and `split` (one file per document) |
+| [`paperwork-fill`](./skills/paperwork-fill)             | `fill`: a PDF form from values or from source documents                            |
+| [`paperwork-redact`](./skills/paperwork-redact)         | `redact`: remove personal data from documents and audio                            |
+| [`paperwork-compose`](./skills/paperwork-compose)       | `generate`: a PDF from a saved template and data                                   |
+| [`paperwork-files`](./skills/paperwork-files)           | File inputs and `convert`: Markdown, PDF, page image, pages, merge                 |
+| [`paperwork-runs`](./skills/paperwork-runs)             | `jobs`: read, wait for, list and cancel jobs                                       |
+| [`paperwork-webhooks`](./skills/paperwork-webhooks)     | `notify`, saved endpoints and signature checks                                     |
+| [`paperwork-pipeline`](./skills/paperwork-pipeline)     | Several commands on the same files (API v2 has no pipeline route)                  |
+| [`paperwork-sign`](./skills/paperwork-sign)             | `POST /v2/sign` (the CLI has no sign command yet)                                  |
+| [`paperwork-redline`](./skills/paperwork-redline)       | `/v2/redline` tracked changes on `.docx` (the CLI has no redline command yet)      |
+| [`paperwork-spaces`](./skills/paperwork-spaces)         | API v2 has no spaces yet: what to use instead                                      |
+| [`paperwork-agents`](./skills/paperwork-agents)         | API v2 has no Paperwork agents: build a Run agent                                  |
+| [`paperwork-sessions`](./skills/paperwork-sessions)     | API v2 has no work sessions: what to use instead                                   |
 
-## The house style these skills teach
+## The rules these skills teach
 
-1. **Wait for PDFs, poll everything else.** Digital-text PDFs finish inside the default 60-second hold — just wait. Scans, audio, batches, pipelines, and agent runs go out with `--wait 0` and are polled every 10 seconds until terminal. A `202` is a graceful degrade, never an error.
-2. **Documents never enter the agent's context.** No opening or `cat`-ing PDFs/docx/audio, no pasting parsed markdown into the conversation — extract with a schema, search the space, or grep bounded slices of a saved artifact. That context reduction is what Paperwork is for.
-3. **Mint a space per job and remember its id** (e.g. `.paperwork/space`) — files stay separate, searchable, and reusable across the session.
-4. **Register files once, reuse the id everywhere.** Parse-once-run-many is the biggest cost and latency saver on this API.
-5. **Repeated shapes become saved configs; repeated files become batches; multi-capability jobs become pipelines.**
-6. **Humans run on human timescales.** `needs_input` and `waiting` are surfaced to the user, not polled.
-7. **Decide keep-or-expire the moment a run finishes.** `runs keep-run` promotes results into a space; everything else purges at its TTL.
+1. **Use the `rakerun` CLI and its login.** Never ask for a key or a token in the chat.
+2. **Wait for one document, start long work async.** `--wait` for one document. `--async`, then `npx rakerun jobs get <id> --wait`, for audio, long scans and many files.
+3. **Keep documents out of the context of the agent.** Do not open or paste a document. Extract with a schema, or read bounded parts of a saved text.
+4. **Chain commands by job id and file id,** never by content.
+5. **People answer on their own time.** Tell the person about a `needs_input` job. Do not read it in a loop.
 
 ## Docs
 
-- API & capability guides: [docs.cloudraker.com](https://docs.cloudraker.com)
-- CLI reference: `paperwork <resource> --help`
+- API v2 and the capability guides: [docs.cloudraker.com](https://docs.cloudraker.com)
+- The CLI: `npx rakerun paperwork help` and `npx rakerun --help`

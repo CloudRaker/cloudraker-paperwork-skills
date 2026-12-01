@@ -1,135 +1,54 @@
 ---
 name: paperwork-redline
 description: |
-  Edit a .docx with tracked changes via the Paperwork CLI — session-based redlining: replace/delete/insert text, accept or reject suggestions, read/add/reply/resolve Word comment threads, export the redlined document. Use for contract markup, negotiated edits, or any Word tracked-changes or comment work.
+  Edit a .docx with tracked changes on CloudRaker API v2 (`/v2/redline`): replace, delete and insert text, accept or reject tracked changes, read and answer Word comments, and export the document. The rakerun CLI has no redline command yet. Use for contract markup and any Word tracked-changes or comment work.
 allowed-tools:
-  - Bash(paperwork *)
+  - Bash(npx rakerun *)
 ---
 
-# paperwork redline
+# Redline
 
-Session-based tracked-changes editing on Word documents. Only `.docx` — anything else answers `422`.
+API v2 has redline sessions for Word documents (`/v2/redline`). Only `.docx` works.
 
-Every command and output below was run against a real negotiated contract. Follow the sequence exactly; the two known failure modes and their workarounds are documented inline — do not abandon on the first 400.
+**The `rakerun` CLI has no redline command yet.** Code calls the routes with an API key that has the `redline` scope. The person creates the key on the API keys page of Dash (`npx rakerun token list` prints the link). The code reads the key from its own secret store. Never put the key in the chat or in the repository.
 
-## The session loop (verified end to end)
+The host is `https://<org>.cloudraker.run`. Send the key as `Authorization: Bearer <key>`.
 
-```bash
-# 0. Get the file in (skip if already registered)
-paperwork files upload ./msa.docx --name msa.docx --wait
-# → {"id": "72494de3-…", "status": "ready", …}
+## The session flow
 
-# 1. Open a session (ttl 60–604800s). File NAME works as the ref.
-paperwork tools redline-file --ref msa.docx --json '{"ttl": 86400}'
-# → {"id": "rdl_01M0JY…", "revision": 0, "fileId": "72494de3-…"}
+1. **Open a session** from an https URL of the `.docx`. A stored file id does not work here.
 
-# 2. Inspect — the summary tells you what you are dealing with
-paperwork redline get-redline-session --session-id $SID
-# → "summary": {"comments": 38, "paragraphCount": 114, "trackedChanges": 22}
+   `POST /v2/redline` with `{"file": {"url": "https://example.com/msa.docx"}, "filename": "msa.docx", "ttl": 86400}`. `ttl` is 60 to 604800 seconds. The answer has the session `id` (`rdl_...`), the `revision` and a `summary` (`paragraphCount`, `comments`, `trackedChanges`).
 
-# 3. Read the document as anchored blocks (p0, p1, …)
-paperwork redline get-redline-content --session-id $SID --view accepted
+2. **Read the text** by block: `GET /v2/redline/{id}/content?view=accepted`. `view` is `accepted`, `current` or `baseline`. Each block is `{blockId, text}`. Save it to a local file and read only the blocks that you need.
 
-# 4. Apply edits (body shapes below)
-paperwork redline apply-redline-edits --session-id $SID \
-  --json '{"op":"replace","anchorText":"thirty (30) days","replacement":"sixty (60) days"}'
-# 5. Accept/reject suggestions — see "Suggestions" below
-# 6. Export — session stays open; flush is repeatable (checkpoint long jobs)
-paperwork redline flush-redline-session --session-id $SID --json '{"fileId": "msa.docx"}'
-# → new file "msa.redlined.docx" with parentFileId; the original is untouched
-```
+3. **Edit**: `POST /v2/redline/{id}/edits` with one edit:
 
-Nothing is stored until flush. `fileId` on flush accepts the original file's name or id; anything else is `409 redline_file_mismatch`.
+   | `op`             | Fields                                                                      |
+   | ---------------- | --------------------------------------------------------------------------- |
+   | `replace`        | `anchorText`, `replacement`, and `occurrence` (1-based) or `all`            |
+   | `deleteText`     | `anchorText`, and `occurrence` or `all`                                     |
+   | `insertMarkdown` | `markdown`, `position` (`before`, `after` or `end`), `anchorText` for before and after |
+   | `fill`           | `fields`: a list of `{anchorText, replacement}`, all in one revision        |
 
-## Edit operations
+   Each edit is a tracked change by default. `tracked: false` applies it with no tracked change. `author` names the author of the change.
 
-`replace` and `deleteText` act on `anchorText` (exact text as it appears in a content block); `fill` applies a list of replacements in one pass; `insertMarkdown` adds paragraphs before/after an anchor or at the end. `tracked: false` writes silently. `?view` on content: `accepted` (default) | `baseline` | `current`.
+4. **Tracked changes**: `GET /v2/redline/{id}/suggestions` lists them (`id`, `kind`, `author`, `blockId`, `snippet`). `POST /v2/redline/{id}/suggestions/apply` with `{"accept": [...], "reject": [...], "revision": <n>}` decides many at once. A stale `revision` fails the job. One change: `POST .../suggestions/{tcId}/accept` or `/reject`.
 
-A successful edit answers with what it did — use `blockIds` and `trackedChangeIds` to verify placement:
+5. **Comments**: `GET /v2/redline/{id}/comments`. Add one with `POST .../comments` and `{"anchorText", "body"}`. Reply with `POST .../comments/{commentId}/reply` and `{"body"}`. Resolve with `POST .../comments/{commentId}/resolve`. Delete with `DELETE .../comments/{commentId}`.
 
-```json
-{
-  "revision": 1,
-  "result": {
-    "op": "replace",
-    "replacements": 1,
-    "blockIds": ["p3"],
-    "trackedChangeIds": ["tc0", "tc1"]
-  },
-  "summary": { "paragraphCount": 114, "comments": 38, "trackedChanges": 24 }
-}
-```
+6. **Export**: `POST /v2/redline/{id}/export`. It creates a job. The output is a stored `.docx` file in `output.output`. The session stays open, so you can export again later.
 
-A tracked `replace` creates TWO changes: a `del` of the old text and an `ins` of the new.
+7. **Purge** the session when you finish: `DELETE /v2/redline/{id}`.
 
-### Edit bodies
+`GET /v2/redline/{id}/revisions` lists the revisions. `POST .../revisions/{seq}/revert` goes back to one.
 
-Send each body with `apply-redline-edits --json`, as in step 4 above. The body shapes of the other ops:
+## Rules for edits
 
-```json
-{"op": "deleteText", "anchorText": "…exact text…"}
-{"op": "fill", "fields": [{"anchorText": "…", "replacement": "…"}, …]}
-{"op": "insertMarkdown", "markdown": "**New clause.** …", "position": "end"}
-{"op": "insertMarkdown", "markdown": "…", "anchorText": "…", "position": "after"}
-```
-
-Note the `fill` op takes `fields`, not `replacements`. Optional on any op: `occurrence` (1-based match picker), `all` (every match), `tracked`, `author`.
-
-Every redline command (open, content, edits, suggestions, accept, reject, bulk apply, revisions, flush) works through the CLI as documented.
-
-## Suggestions — ids are POSITIONAL, always re-read first
-
-Tracked-change (`tc`) ids renumber on **every edit**. Observed live: after one new `replace`, the fresh del/ins pair became `tc0`/`tc1` and every pre-existing change shifted down by two. The safe sequence:
-
-1. `list-redline-suggestions --session-id $SID` — read ids AND note the session `revision`. Each entry carries `author`, `date`, `blockId`, `kind` (`ins`|`del`), and a `snippet` — enough to decide accept/reject without opening the document.
-2. Immediately accept/reject, passing that revision so a stale id is a `409 revision_conflict` instead of a silent hit on the wrong change:
-
-```bash
-paperwork redline accept-redline-suggestion --session-id $SID --tc-id tc0 --revision 1
-paperwork redline apply-redline-suggestions --session-id $SID --revision 2 --json '{"accept": ["tc0"], "reject": ["tc5"]}'
-```
-
-3. Accepting/rejecting bumps `revision` and renumbers again — re-list before the next batch. Never cache tc ids across ANY mutation.
-
-`list-redline-revisions` shows the full history; `get-redline-session` shows expiry, revision, and counts.
-
-## Comments — full thread surface, curl until the CLI catches up
-
-The API reads and writes Word comment threads (added 2026-08-21). Comment ids (`cN`) are **stable across edits** — unlike `tc` suggestion ids, they never renumber. CLI ≤0.0.1 predates these endpoints, so call them directly (verified end to end):
-
-```bash
-B=https://api.cloudraker.com/v1; A="authorization: Bearer $PAPERWORK_TOKEN"; C="content-type: application/json"
-
-# List — author, date, body, blockId, resolved; replies carry parentId.
-# ?openOnly=true returns only unresolved threads.
-curl -s "$B/redline/$SID/comments" -H "$A"
-
-# Add, anchored to text (occurrence picks a match when ambiguous;
-# author labels Word's review pane, default "CloudRaker")
-curl -s -X POST "$B/redline/$SID/comments" -H "$A" -H "$C" \
-  -d '{"anchorText":"thirty (30) days","body":"Sixty days is market standard.","author":"Counsel"}'
-# → {"revision":1,"result":{"commentId":"c38"},"summary":{…,"comments":39,…}}
-
-# Reply / resolve (whole thread, replies included) / reopen / delete
-curl -s -X POST "$B/redline/$SID/comments/c38/reply" -H "$A" -H "$C" -d '{"body":"Agreed, updated."}'
-curl -s -X POST "$B/redline/$SID/comments/c38/resolve" -H "$A" -H "$C" -d '{}'
-curl -s -X POST "$B/redline/$SID/comments/c38/resolve" -H "$A" -H "$C" -d '{"resolved":false}'
-curl -s -X DELETE "$B/redline/$SID/comments/c38" -H "$A"
-```
-
-Comments ride along on flush — the exported `.docx` carries every thread, resolved state and all.
-
-One caveat: parsed markdown (`tools convert-file-to-markdown`, `urls.markdown`) **silently drops comments** — read them through the session endpoints above, never through parse output.
-
-(`files get-file --id` accepts the file **name** as well as the uuid.)
-
-## Tips
-
-- File names resolve in the org workspace only — a file in a space must be flushed by id (space sessions open via `paperwork spaces space-redline-file`).
-- Flush is repeatable — checkpoint long editing sessions.
-- Flushing does not close or drain the session; keep editing and flush again.
-- `PAPERWORK_BASE_URL` must INCLUDE the `/v1` suffix — see [paperwork](../paperwork/SKILL.md#flags-worth-knowing).
+- Copy `anchorText` exactly from the content. If the text occurs more than one time, give `occurrence` or `all`.
+- Read the content again after many edits. The blocks and the revision change.
+- Do not paste the whole document into the chat.
 
 ## See also
 
-- [paperwork-files](../paperwork-files/SKILL.md) — convert the flushed docx to PDF for signing
+- [paperwork-runs](../paperwork-runs/SKILL.md): read the export and apply jobs

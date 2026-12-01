@@ -1,56 +1,82 @@
 ---
 name: paperwork-parse
 description: |
-  Turn any document or audio/video file into clean markdown plus structured JSON (audio becomes a transcript, optionally diarized) via the Paperwork CLI. Use when the user wants the content of a PDF, scan, office doc, or recording as text.
+  Turn a document into Markdown and structured JSON with `npx rakerun paperwork parse`, and an audio or video file into a transcript with `npx rakerun paperwork transcribe`, on CloudRaker API v2. Use when the user wants the content of a PDF, a scan, an office document or a recording as text.
 allowed-tools:
-  - Bash(paperwork *)
+  - Bash(npx rakerun *)
 ---
 
-# paperwork parse
+# Parse and transcribe
 
-`POST /v1/parse` — parsing is the whole job: markdown + structured JSON out, nothing else runs.
+`parse` reads a document and returns its text as Markdown and its structure as JSON. `transcribe` reads an audio or video file and returns a transcript. Each command creates one job on API v2 (`POST /v2/parse`, `POST /v2/transcribe`).
 
-## Quick start
+## Parse a document
 
 ```bash
-# A local file: uploaded first, then parsed — one call
-paperwork parse --file ./contract.pdf
+# A digital PDF: one call, the result comes back
+npx rakerun paperwork parse https://www.irs.gov/pub/irs-pdf/fw9.pdf --wait --json
 
-# Digital-text PDF by URL: waiting is fine — result inline
-paperwork parse --file https://www.irs.gov/pub/irs-pdf/fw9.pdf --output-param inline
-
-# Scan (OCR) or audio: fire with --wait 0, then poll
-paperwork parse --file <fileId> --wait 0 --params '{"file": {"processing": "transcribe_diarize"}}'
+# A stored file of the organization
+npx rakerun paperwork parse --file-id <id> --wait --json
 ```
 
-`--file` takes any of the three: a local path, a file id or name, or an http(s) URL. `--output-param` is what `--help` calls the `output` body field (`--output` is accepted too, and rewritten for you).
+`parse` takes one file. The CLI reads a local file, an https URL or a stored file id. It uploads a local file to API v2 first (50 MiB at most).
 
-**Wait vs poll:** a digital-text PDF finishes inside the default 60s hold — just wait. Scans that need OCR and audio/video take minutes — fire with `--wait 0` and poll `paperwork runs get-run --id par_… --output-param inline --wait 0` every 10s until `status` leaves `processing` (loop in the `paperwork` skill).
+A long scan can take minutes. Start it with `--async`, then wait for it:
 
-## Output
+```bash
+npx rakerun paperwork parse https://example.com/scan.pdf --async --json | jq -r '.id'
+npx rakerun jobs get <job id> --wait --json
+```
 
-- `output.markdownUrl` / `output.jsonUrl` — signed, ~1 hour.
-- `--output-param inline` also returns `markdown` and `json` in the body when their combined size ≤ 1 MiB; larger falls back to URLs only.
+## Read the output
 
-**Keep the result out of your context.** Do not dump the markdown into the conversation. Write it to a local file (`curl -s "$markdownUrl" -o doc.md`, or redirect the inline body), then `grep`/`head` bounded slices for what you need. If the real goal is specific values, don't parse at all — `extract` with a schema returns just those fields.
+The result is in `output.output`. It has one of two forms. Read both.
 
-## Choosing an engine — `file.processing`
+| Form    | When                                                       | Fields                                                     |
+| ------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
+| Inline  | A small PDF or image from a URL, with a wait of 5 s or more | `output.output.markdown` and `output.output.json`          |
+| Durable | All other parses, for example `--async` or a large file    | `output.output.markdownUrl` and `output.output.jsonUrl`    |
 
-| Value | Use for |
-| --- | --- |
-| `auto` | Default; self-upgrades to OCR on scans |
-| `ocr` | Force OCR |
-| `simple` | Text-layer only, fastest |
-| `transcribe` | Audio/video |
-| `transcribe_diarize` | Audio/video with speaker labels (default for audio/video) |
+A signed URL expires after about 1 hour. `npx rakerun jobs get <id>` returns new URLs.
 
-## Tips
+**Keep the text out of your context.** Do not print the Markdown in the chat. Save it to a local file, then read only the lines that you need:
 
-- If you'll do anything else with the document later (extract, redact, fill), register it with `paperwork files create-file` first and parse by id — parse-once-run-many.
-- Scanned documents and long audio can take minutes. Keep polling every 10s; don't escalate the interval.
-- If you only need markdown text of a file you already own, `paperwork tools convert-file-to-markdown --ref <id>` is cheaper — no run, no storage.
+```bash
+npx rakerun paperwork parse https://example.com/contract.pdf --wait --json > job.json
+jq -r '.output.output.markdown // empty' job.json > doc.md
+[ -s doc.md ] || curl -s "$(jq -r '.output.output.markdownUrl' job.json)" -o doc.md
+grep -n -i "termination" doc.md | head -20
+```
+
+If you need specific values, do not parse. Run `extract` with a schema: it returns only those fields ([paperwork-extract](../paperwork-extract/SKILL.md)).
+
+## Choose the engine
+
+Add `processing` to a URL file with `--options`. The CLI sends the URL as `file.url`, so put the whole file object in the options:
+
+```bash
+npx rakerun paperwork parse https://example.com/scan.pdf --wait --json \
+  --options '{"file": {"url": "https://example.com/scan.pdf", "processing": "ocr"}}'
+```
+
+| `processing` | Use for                                    |
+| ------------ | ------------------------------------------ |
+| `auto`       | The default. It changes to OCR on a scan.  |
+| `ocr`        | Force OCR.                                 |
+| `simple`     | The text layer only. The fastest.          |
+
+## Transcribe audio or video
+
+```bash
+npx rakerun paperwork transcribe https://example.com/call.mp3 --async --json | jq -r '.id'
+npx rakerun jobs get <job id> --wait --json
+```
+
+`transcribe` takes one file and answers at once by default: a recording takes minutes. The default engine for a URL is `transcribe_diarize` (with speaker labels). For no speaker labels, send `--options '{"file": {"url": "<the same URL>", "processing": "transcribe"}}'`.
 
 ## See also
 
-- [paperwork-extract](../paperwork-extract/SKILL.md) — skip parse entirely when the goal is structured data
-- [paperwork-files](../paperwork-files/SKILL.md) — registering files, upload flow, conversions
+- [paperwork-extract](../paperwork-extract/SKILL.md): structured data, with no full text
+- [paperwork-files](../paperwork-files/SKILL.md): `convert markdown`, a quick text with no parse
+- [paperwork-runs](../paperwork-runs/SKILL.md): read and cancel jobs

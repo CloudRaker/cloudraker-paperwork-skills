@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "cloudraker-paperwork-skills",
   "metadata": {
-    "description": "CloudRaker Paperwork CLI skills for Claude Code"
+    "description": "CloudRaker Paperwork skills for Claude Code: API v2 with the rakerun CLI"
   },
   "owner": {
     "name": "CloudRaker",

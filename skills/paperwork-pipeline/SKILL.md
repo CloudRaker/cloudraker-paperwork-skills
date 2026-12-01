@@ -1,48 +1,40 @@
 ---
 name: paperwork-pipeline
 description: |
-  Run several Paperwork capabilities (extract, redact, fill, sign) over one set of files in a single call — files parse once, steps run in parallel. Use when a task needs more than one capability on the same documents.
+  Run several Paperwork tasks (for example extract and redact) on the same files with CloudRaker API v2. API v2 has no pipeline route yet, so this skill shows how to chain `npx rakerun paperwork` commands instead. Use when a task needs more than one Paperwork command on the same documents.
 allowed-tools:
-  - Bash(paperwork *)
+  - Bash(npx rakerun *)
 ---
 
-# paperwork pipeline
+# Several tasks on the same files
 
-`POST /v1/pipeline` — every file parses once, then each step runs over the parsed set **in parallel, not chained**. A step never consumes another step's output. There is no `parse` step — parsing is automatic.
+**API v2 has no pipeline route yet.** Run one `npx rakerun paperwork` command for each task.
 
-## Quick start
+## Independent tasks: start them together
 
-```bash
-paperwork pipeline pipeline --json '{
-  "files": [{"id": "<fileId>"}],
-  "steps": [
-    {"extract": {"schema": {"type": "object", "properties": {"business_name": {"type": ["string", "null"]}}}}},
-    {"redact": {"mode": "targeted"}}
-  ]
-}'
-```
-
-A step is one of:
-
-- `{"extract": {…}}`, `{"redact": {…}}`, `{"fill": {…}}`, `{"sign": {…}}` — same inline config as the standalone verb.
-- `{"action": "<id|slug>", "params": {…}}` — a saved config.
-
-## Always asynchronous — poll every 10s
-
-Pipeline has no wait option — the response is always a `202` with the run id (`plr_…`) and one `{id, capability}` per step. Poll:
+When no task needs the output of another task, start each job with `--async`. Then wait for each one:
 
 ```bash
-paperwork runs get-run --id plr_… --wait 0   # every 10s until terminal
+URL=https://example.com/application.pdf
+EXTRACT=$(npx rakerun paperwork extract "$URL" --async --json --options '{"schema": {...}, "citations": true}' | jq -r '.id')
+REDACT=$(npx rakerun paperwork redact "$URL" --async --json --options '{"mode": "targeted"}' | jq -r '.id')
+
+npx rakerun jobs get "$EXTRACT" --wait --json | jq '.output.output'
+npx rakerun jobs get "$REDACT" --wait --json | jq '.output.output'
 ```
 
-The run's `steps[]` reports each step's status and result under the step ids handed back at create. A pipeline with a `sign` step will sit at `needs_input` until signers finish — report that to the user instead of spinning.
+## Dependent tasks: chain them by id
 
-## When to use it vs. separate calls
+When a task needs the output of another task, wait for the first job. Then give the id of its output file to the next command with `--file-id`. For example: split a packet, then extract from each new file. Or fill a form, then convert its first page to an image to check it.
 
-- **Use pipeline** when steps are independent views of the same documents (extract data AND produce a redacted copy).
-- **Use sequential calls** when a step needs another's output (fill from extracted values, sign the filled PDF) — pipeline steps can't see each other.
+Chain the commands with job ids and file ids. Never chain them with the content of a document.
+
+## Tips
+
+- Each command reads the file again. For a large file, a stored file id (`--file-id`) is faster than a URL.
+- A failed job does not stop the other jobs. Check the status of each one.
 
 ## See also
 
-- [paperwork-runs](../paperwork-runs/SKILL.md) — polling, keep, TTL
-- [paperwork-agents](../paperwork-agents/SKILL.md) — when the flow needs planning, humans, and sequencing
+- [paperwork](../paperwork/SKILL.md): the commands and the wait flags
+- [paperwork-runs](../paperwork-runs/SKILL.md): read, list and cancel jobs

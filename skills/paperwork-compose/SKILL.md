@@ -1,61 +1,38 @@
 ---
 name: paperwork-compose
 description: |
-  Generate PDFs from saved typst templates with schema-validated data via the Paperwork CLI — invoices, contracts, letters, reports; single render or batch. Also covers authoring template bundles (files, lint, preview). Use for any "generate a document/PDF from data" task.
+  Generate a PDF from a saved template and JSON data with `npx rakerun paperwork generate` on CloudRaker API v2: invoices, contracts, letters and reports. Use for any "make a document or a PDF from data" task.
 allowed-tools:
-  - Bash(paperwork *)
+  - Bash(npx rakerun *)
 ---
 
-# paperwork compose
+# Generate a PDF from a template
 
-`POST /v1/compose` — render a saved template with data. Data is validated against the template's JSON Schema **before** anything renders, so a missing field is a `422` with exact instance paths, never a broken document.
+`generate` renders a saved template with your data and returns a PDF file. It creates one job on API v2 (`POST /v2/generate`).
 
-## Render
+## Generate
 
 ```bash
-# One document — synchronous, no run to poll
-paperwork compose create --json '{"template": "invoice", "data": {"customer": "Acme", "total": 1240}}'
-
-# Raw bytes straight to disk, nothing stored
-paperwork compose create --output invoice.pdf --json '{"template": "invoice", "data": {...}, "output": "raw"}'
-
-# Batch — one call, one PDF per item (or "output": "zip" for one archive)
-paperwork compose batch --json '{
-  "template": "invoice",
-  "items": [
-    {"name": "acme-0042", "data": {"customer": "Acme", "total": 1240}},
-    {"name": "globex-0043", "data": {"customer": "Globex", "total": 990}}
-  ]
-}'
+npx rakerun paperwork generate invoice --data '{"customer": "Acme", "total": 1240}' --wait --json | jq '.output.output'
 ```
 
-Batch is all-or-nothing: if any item fails validation, nothing renders (`422` with failing indexes). Item `name` must be a bare file name, unique within the batch.
+- The first argument is the slug of a saved template.
+- `--data` is a JSON object with the values of the template. The API checks the data against the schema of the template before it renders. A missing field gives an error that names the field. It never gives a broken document.
 
-## Authoring a template
+The whole job runs in the request and must end within 55 seconds. The output is a file reference in `output.output`. Use its id with `--file-id` in a next command, for example to send it for signature or to convert a page to an image.
 
-1. **Create the config** — holds the JSON Schema, bundle files, `main` entry point, named examples:
-   ```bash
-   paperwork configs create-compose-config --json '{"name": "invoice", "config": {...}}'
-   ```
-2. **Add files to the bundle** (`put-compose-template-file`): `{name, content}` for text sources (≤ 2 MB), `{name, mimeType}` for binary assets → `PUT` the bytes to the returned `uploadUrl` with exactly that `Content-Type`.
-3. **Lint** — compile diagnostics only, nothing rendered or stored:
-   ```bash
-   paperwork compose lint-compose-template --id-or-slug invoice
-   ```
-   Empty `diagnostics` with no `missing` assets / `unresolved` fonts means it renders.
-4. **Preview** — render with a saved example (or `{}` for a fresh template):
-   ```bash
-   paperwork compose preview-compose-template --id-or-slug invoice --output preview.pdf --json '{}'
-   ```
+## Not on API v2 yet
 
-**Always lint → preview → render.** Edit-loop with `list-compose-template-files` / `get-compose-template-file` to read sources back.
+- **Template authoring:** API v2 has no route to create a template, to add files to it, to check it or to preview it. Ask the person which templates the organization has. Never invent a slug.
+- **Batches:** API v2 has no batch route. Run one `generate` command for each document.
+- **A raw PDF in the answer:** the output is always a stored file.
 
 ## Tips
 
-- Removing the `main` file answers `422` unless the same call names a new entry point with `--main`.
-- Replaced bundle files are detached, never deleted — past renders keep working; the run records `templateHash`.
-- Compose also exists space-scoped: `paperwork spaces space-compose` stores the PDF in that space.
+- Keep the data in a local JSON file for a large document, then pass it: `--data "$(cat data.json)"`.
+- Do not open the PDF to check it. To look at a page, convert it to an image (see [paperwork-files](../paperwork-files/SKILL.md)).
 
 ## See also
 
-- [paperwork-spaces](../paperwork-spaces/SKILL.md) — compose into a persistent, searchable space
+- [paperwork-files](../paperwork-files/SKILL.md): convert, merge and render the generated file
+- [paperwork-runs](../paperwork-runs/SKILL.md): read and cancel jobs

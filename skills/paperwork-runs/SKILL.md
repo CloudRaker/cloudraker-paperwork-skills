@@ -1,75 +1,82 @@
 ---
 name: paperwork-runs
 description: |
-  Read, poll, list, filter, keep, cancel, and delete Paperwork runs — the shared lifecycle behind every capability. Use to check on any run id, find what an integration has been doing, promote results to permanence, or clean up.
+  Read, wait for, list and cancel CloudRaker Paperwork jobs on API v2 with `npx rakerun jobs`. Each Paperwork command creates one job. Use to check a job id, to find the jobs of an integration or to stop a job.
 allowed-tools:
-  - Bash(paperwork *)
+  - Bash(npx rakerun *)
 ---
 
-# paperwork runs
+# Jobs
 
-One route reads every kind of run; the id prefix tells you what it is: `exr_` extract, `par_` parse, `rdr_` redact, `flr_` fill, `sgr_` sign, `plr_` pipeline.
+Each Paperwork command creates one job (`job_` and an id). One route reads every job. The `capability` field tells you which command made it.
 
-## Poll — the standard loop
+## Statuses
 
-```bash
-# For a quick digital-PDF run, one long-poll is simpler: get-run --wait 60.
-# For everything slower (OCR, audio, batches, pipelines): every 10 seconds, --wait 0.
-while :; do
-  R=$(paperwork runs get-run --id "$ID" --wait 0)
-  S=$(echo "$R" | jq -r .status)
-  case "$S" in processing|queued) sleep 10 ;; *) break ;; esac
-done
-```
+| Status        | Ended | Meaning                                                       |
+| ------------- | ----- | ------------------------------------------------------------- |
+| `queued`      | No    | The API accepted the job. The work did not start yet.         |
+| `running`     | No    | The work runs.                                                |
+| `needs_input` | No    | The job waits for a person, for example a signature.          |
+| `succeeded`   | Yes   | `output` holds the result.                                    |
+| `failed`      | Yes   | `error` holds the reason. The job costs nothing.              |
+| `cancelled`   | Yes   | The credential that created the job cancelled it.             |
+| `expired`     | Yes   | The work passed its time limit. The job costs nothing.        |
 
-Statuses: `processing` → `processed` | `failed` | `cancelled` | `expired` | `needs_input`. `needs_input` on a capability run means an open signature envelope — surface `envelopeUrl` to the user rather than polling on human timescales. Capability runs carry no `tasks[]`; only agent runs (`/v1/agent-runs`) do. `--output-param inline` returns parse/extract source inline (≤ 1 MiB). Pipeline runs carry `steps[]` keyed by the step ids from create.
+An ended job never changes.
 
-**Read just the result**, not the whole run body:
-
-```bash
-paperwork runs get-run --id "$ID" --query output.value        # extracted fields
-paperwork runs get-run --id "$ID" --query output.citations    # where each came from
-paperwork runs get-run --id "$ID" --query status              # one word
-```
-
-`--query` is JMESPath and applies to every command. Prefer it over piping the whole run through `jq` — it keeps the run body out of your context.
-
-## Outputs
-
-Signed URLs are inline on the run body under `output`. The stable alias for one produced file:
+## Read a job
 
 ```bash
-paperwork runs get-run-output --id <runId> --name redacted.pdf --format raw > ./redacted.pdf
+npx rakerun jobs get <id> --json                 # read it once
+npx rakerun jobs get <id> --wait --json          # wait until it ends (at most 30 minutes)
+npx rakerun jobs get <id> --json | jq '.output.output'   # the result only
+npx rakerun jobs get <id> --json | jq -r '.status'       # the status only
 ```
 
-(`--format raw` writes the server's bytes unchanged; there is no `--output` flag on this command.)
+`--wait` holds each request for up to 55 seconds and reads the job again until it ends or needs input. Do not write your own loop with `sleep`.
 
-`409 output_not_ready` is retryable — bytes still settling, ask again in a few seconds.
+If the job is `needs_input`, stop. Tell the person. People answer on their own time.
 
-Download outputs only when the user wants the file itself — never `cat` or open a downloaded PDF/markdown to inspect it. Read the run body (`output.value`, `output.entities`, citations) instead; that's the whole point of the API.
+Read only the fields that you need with `jq`. It keeps the job body out of your context.
 
-## Listing & filtering
+## The output
+
+The result of a Paperwork job is in `output.output`. A file output has a signed URL that expires after about 1 hour. `jobs get` returns new URLs for a job older than 45 minutes.
+
+The error of a job that did not succeed is in `error`: `code`, `message` and `retryable`. Try again only when `retryable` is true. For `processing_failed`, `error.details.cause` has the original code.
+
+Download a file only when the person wants the file itself. Do not open a downloaded PDF or text to check it. Read the fields of the output.
+
+## List jobs
 
 ```bash
-paperwork runs list-runs --object extract_run --status processed \
-  --params '{"metadata.customerId": "cus_42"}' --page-all
+npx rakerun jobs list --capability extract --status succeeded --limit 50
+npx rakerun jobs list --from 2026-11-01T00:00:00Z --to 2026-11-08T00:00:00Z --json
 ```
 
-Filters: `--object`, `--status`, up to 3 `metadata.<key>` pairs (AND). Cursor paging (opaque `cursor`, ≤ 50/page) — or just `--page-all`. The listing is eventually consistent; `get-run` is authoritative. **Attach `metadata` at create** — it's the only way to find your runs later.
+| Flag           | Filter                                     |
+| -------------- | ------------------------------------------ |
+| `--capability` | The command, for example `extract`         |
+| `--status`     | One status                                 |
+| `--from`       | Jobs created at or after this ISO 8601 time |
+| `--to`         | Jobs created before this ISO 8601 time     |
+| `--limit`      | 1 to 100. Default 20.                      |
+| `--cursor`     | The next page. The CLI prints the command. |
 
-## TTL & the three cleanups
+The list shows the newest jobs first. It needs the `jobs:read` scope.
 
-Runs and their files purge at `expiresAt` (up to ~7 days; sign runs exempt). An expired run answers `410` in grace, then `404`.
+## Cancel a job
 
-| Intent | Command |
-| --- | --- |
-| Keep results forever | `runs keep-run --id <id> --json '{"space": {"name": "Q3 invoices"}}'` (or `{"spaceId": "spc_…"}`) — moves files into a real space, indexes them, clears the TTL, returns `dashboardUrl`. Wait for the run to finish first (`409 pipeline_running`); keeping into a second space is `409 already_kept`. |
-| Stop the work, files stay until expiry | `runs cancel-run --id <id>` (idempotent) |
-| Purge everything now | `runs delete-run --id <id>` (cancels in-flight work first; idempotent `204`) |
+```bash
+npx rakerun jobs cancel <id>
+```
 
-**Opinion:** decide keep-or-let-expire as soon as a run finishes. Anything worth showing the user again is worth a `keep-run` before you forget the id.
+Only the credential that created the job can cancel it. A job that ended cannot be cancelled.
+
+## Retention
+
+The API keeps a job for 30 days. After that, a read answers `404 job_not_found`. API v2 has no route to keep a job longer or to delete it now. Save the results that you need in your own system.
 
 ## See also
 
-- [paperwork-webhooks](../paperwork-webhooks/SKILL.md) — event-driven completion for production
-- [paperwork-spaces](../paperwork-spaces/SKILL.md) — where kept runs land
+- [paperwork-webhooks](../paperwork-webhooks/SKILL.md): a webhook when a job ends, for production code

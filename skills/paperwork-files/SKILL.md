@@ -1,72 +1,61 @@
 ---
 name: paperwork-files
 description: |
-  Register, upload, and manage files in the Paperwork corpus, plus deterministic file tools. Use to get documents into CloudRaker, and whenever the user wants to merge/combine PDFs, concatenate audio recordings, convert Word/Excel/images to PDF, get a file as markdown, split a PDF into pages, or render/screenshot a document page — instead of pdftk, ffmpeg, LibreOffice, or ImageMagick.
+  Give files to CloudRaker Paperwork on API v2, and change files with `npx rakerun paperwork convert`: a document to Markdown, a file to PDF, a PDF page to an image, a PDF to one file per page, or several PDFs or recordings into one file. Use to get documents into Paperwork, and instead of pdftk, ffmpeg, LibreOffice or ImageMagick.
 allowed-tools:
-  - Bash(paperwork *)
+  - Bash(npx rakerun *)
 ---
 
-# paperwork files & tools
+# Files and conversions
 
-Files registered here are **persistent** (no TTL) and parse-once: reuse the id across any number of extract/redact/fill/pipeline runs without re-parsing.
+## Give a file to a command
 
-## Registering a file
+Each Paperwork command takes its files as arguments:
 
-```bash
-# A local file — registers it, PUTs the bytes, prints the file record
-paperwork files upload ./recording.mp3
-paperwork files upload ./contract.pdf --space-id <spaceId> --wait   # --wait polls to ready
+- **An https URL** that the API can read without a sign-in, for example a shared link. The API reads it once for the job.
+- **A stored file** of the organization: `--file-id <id>`. A job output that is a file has such an id, for example a split, a fill, a redaction or a conversion.
 
-# By URL — fetched for you, mimeType sniffed
-paperwork files create-file --json '{"url": "https://www.irs.gov/pub/irs-pdf/fw9.pdf", "name": "fw9.pdf"}'
-```
+The CLI reads a local file, an https URL or a stored file id. It uploads a local file to API v2 first (50 MiB at most).
 
-`files upload` takes `--name`, `--mime-type`, `--processing`, `--space-id`, `--wait`. Use it instead of `create-file` + a hand-rolled `PUT`: `create-file` with `{name, mimeType}` only reserves the record and hands back a 15-minute `uploadUrl` you must PUT to yourself, with a `Content-Type` exactly equal to the `mimeType` you sent.
+The CLI uploads a local file for you (`POST /v2/files`). API v2 has no route yet to list, download or delete stored files. Do not try another API for it.
 
-`processing`: `auto` (default, self-upgrades to OCR on scans) | `ocr` | `simple` | `transcribe` | `transcribe_diarize` (default for audio/video).
+## Convert
 
-**Then poll every 10s** until ready — never assume the file is usable immediately:
+`convert` changes a file with no model. It creates one job on API v2 (`POST /v2/convert`). The first argument is the operation:
 
-```bash
-paperwork files get-file --id <id>   # status: uploading → processing → ready | failed
-```
-
-Once `ready`, `urls` carries signed links (~1 h): `content`, and `markdown`/`json` when parsed. Those links die about an hour after they are handed out, so fetch through the CLI rather than storing them:
+| Operation     | Command                                                       | Result                                   |
+| ------------- | ------------------------------------------------------------- | ---------------------------------------- |
+| `markdown`    | `npx rakerun paperwork convert markdown <file>`               | The text of a document, as Markdown      |
+| `pdf`         | `npx rakerun paperwork convert pdf <file>`                    | A PDF from Word, Excel, PowerPoint or an image |
+| `image`       | `npx rakerun paperwork convert image <file>`                  | One PDF page as an image                 |
+| `split_pages` | `npx rakerun paperwork convert split_pages <file>`            | One PDF file for each page               |
+| `stitch`      | `npx rakerun paperwork convert stitch <file> <file>...`       | 2 to 20 files merged into one, in order  |
 
 ```bash
-paperwork files download --id <id>                       # bytes → ./<file name>
-paperwork files download --id <id> --as markdown -o doc.md
+# Look at page 2 of a filled form
+npx rakerun paperwork convert image --file-id <id> --options '{"page": 2, "scale": 2}' --wait --json | jq '.output.output'
+
+# Merge a contract and its exhibits
+npx rakerun paperwork convert stitch https://example.com/msa.pdf https://example.com/exhibit-a.pdf --wait --json
+
+# Merge the parts of a recording
+npx rakerun paperwork convert stitch https://example.com/part1.mp3 https://example.com/part2.mp3 --options '{"format": "mp3"}' --wait --json
 ```
 
-`--id` accepts the file **name** too (`409 ambiguous_file_name` → use the id). `list-files --limit N` (1–200, no cursor — 200 files is the ceiling per call). `delete-file` removes the file and everything parsed from it; finished runs keep their results.
+- `image`: `page` (default 1) and `scale` (default 2), with `--options`. PDF only: convert another file to PDF first.
+- `stitch`: all the files are of one kind, PDF or audio. For audio, `format` is `mp3`, `m4a` or `wav`.
+- The whole job runs in the request and must end within 55 seconds.
 
-## File tools (`paperwork tools`) — deterministic transforms
+The output is in `output.output`. A file output has an id for `--file-id` and a signed URL that expires after about 1 hour.
 
-Reach for these instead of shelling out to `pdftk`, `ffmpeg`, LibreOffice, or ImageMagick — no local install, results land back in the corpus with provenance. Common use cases:
+## When to use which
 
-- **Combine documents into one PDF** (contract + exhibits, scanned batches) or **concatenate a multi-part recording** into one audio file → `stitch-files`.
-- **Render a document to look at it** — verify a redaction or a filled form, make a thumbnail, feed a page to a vision model → `render-file-page` (convert to PDF first if needed).
-- **Normalize office files** — turn Word/Excel/PowerPoint/images into PDFs before fill, sign, or stitch → `convert-file-to-pdf`.
-- **Isolate pages** — pull one exhibit out of a bundle, per-page fan-out → `split-file-pages`.
-- **Quick text, no run** → `convert-file-to-markdown` (free if the file was already parsed; nothing stored).
-
-| Command | Notes |
-| --- | --- |
-| `convert-file-to-markdown --ref <id\|name>` | Text only, nothing stored |
-| `convert-file-to-pdf --ref <id>` | New file with `parentFileId`; a PDF input is a `400` |
-| `split-file-pages --ref <id>` | One file per page, `<name>.p<n>.pdf`; >100 pages or >15 MB `413` |
-| `stitch-files --json '{"files": ["a.pdf", "b.pdf"]}'` | 2–20 files in the order listed, same kind (no mixing audio+PDF), <40 MB total; audio takes `format: mp3\|m4a\|wav`, result `<first>.joined.<ext>` / `<first>.merged.pdf` |
-| `render-file-page --ref <id> --json '{"page": 1, "scale": 2}'` | 1-based page; long edge capped at 4000 px; PDFs only |
-
-All of these also exist space-scoped (`paperwork spaces space-…`).
-
-## Tips
-
-- Register once, reuse everywhere — the single biggest cost/latency saver on this API.
-- Derived files (`convert`, `split`, `render`) carry `parentFileId` and are not search-indexed; the original is.
-- Use `render-file-page` to visually verify redaction/fill output before shipping it.
+- **To check a redaction or a filled form:** `convert image` on one page, then look at the image.
+- **To prepare an office file** for fill, sign or stitch: `convert pdf`.
+- **To take one exhibit out of a bundle:** `convert split_pages`. To cut by document, use `split` (see [paperwork-classify](../paperwork-classify/SKILL.md)).
+- **For a quick text with no parse:** `convert markdown`. Save it to a local file and read only the lines that you need.
 
 ## See also
 
-- [paperwork-spaces](../paperwork-spaces/SKILL.md) — persistent, searchable containers
-- [paperwork-parse](../paperwork-parse/SKILL.md) — full parse runs with engine control
+- [paperwork-parse](../paperwork-parse/SKILL.md): a full parse, with the engine choice
+- [paperwork-runs](../paperwork-runs/SKILL.md): read and cancel jobs

@@ -1,49 +1,64 @@
 ---
 name: paperwork-webhooks
 description: |
-  Saved webhook endpoints for Paperwork run and file events — create, filter, pause, verify ES256 signatures, and debug deliveries. Use when building a production integration that must react to run completion without polling.
+  Get a signed webhook when a CloudRaker Paperwork job ends on API v2: `notify` on one job, or a saved endpoint on the Webhooks page of Dash, and RS256 signature checks. Use when production code must react to the end of a job with no polling.
 allowed-tools:
-  - Bash(paperwork *)
+  - Bash(npx rakerun *)
 ---
 
-# paperwork webhooks
+# Webhooks
 
-Saved delivery targets any run can point at via `webhook: {"id": "whe_…"}`. Runs keep the **reference**, never a URL snapshot — re-pointing or pausing an endpoint takes effect on runs already in flight.
+A webhook tells your server that a job reached a new state. Each delivery has a signed JWT. You verify it with the public keys of your organization. There is no shared secret.
 
-**Opinion:** webhooks are for production services. In an interactive agent session, poll every 10s instead — don't stand up webhook infrastructure for a one-off. And even with webhooks, a `queued` agent run still needs polling: a run that hasn't started has nothing to report.
+**Use webhooks for production code.** In an agent session, wait with `--wait` or `npx rakerun jobs get <id> --wait`. Do not create webhook infrastructure for a single task.
 
-## Manage endpoints
+## Subscribe
 
-```bash
-paperwork webhooks create-webhook-endpoint --json '{
-  "url": "https://example.com/hooks/cloudraker",
-  "events": ["run.completed", "run.failed"]
-}'
-paperwork webhooks update-webhook-endpoint --id whe_… --json '{"disabled": true}'  # pause, keep id
-paperwork webhooks list-webhook-endpoints
-paperwork webhooks delete-webhook-endpoint --id whe_…   # in-flight runs just stop delivering
-```
+Two methods. They work together.
 
-Omit `events` to receive all types: `processing.started`, `file.processed`, `file.failed`, `run.completed`, `run.failed`, `processing.completed`, `processing.expired`, `space.expired`, and `agent_run.waiting` / `needs_input` / `approval_requested` / `task_ready` / `completed` / `failed`.
-
-## Delivery & verification
-
-At-least-once, up to 5 attempts with backoff — **dedupe on `eventId`**. Every delivery carries `x-rk1-signature`: a compact ES256 JWT binding run id, `eventId`, event `type`, and `bodySha256`, inside a 5-minute `exp` window. Verify against the public keys (no auth needed):
+**For one job:** add `notify` to the body with `--options`.
 
 ```bash
-paperwork webhooks webhook-jwks
+npx rakerun paperwork extract https://example.com/invoice.pdf --async --json \
+  --options '{"notify": {"url": "https://example.com/hooks/cloudraker"}}'
 ```
 
-Compare `bodySha256` against the body you actually received.
+`notify` also takes `{"endpoint": "whe_..."}`, the id of a saved endpoint.
 
-## Debugging: "did it arrive?"
+**For the organization:** the person adds an endpoint on the Webhooks page of Dash: **Add endpoint**, the URL and the events. With no event filter, the endpoint gets every event.
 
-```bash
-paperwork webhooks list-webhook-deliveries --id whe_…
-```
+The URL must use `https`, with 512 characters or fewer.
 
-50 most recent attempts, one row per **attempt** (a retried event appears with rising `attempt`), each with event `type`, run, your server's `responseStatus`, and `ok`.
+## Events
+
+| Event             | Sent when                                         |
+| ----------------- | ------------------------------------------------- |
+| `job.succeeded`   | The job succeeded.                                |
+| `job.failed`      | The job failed.                                   |
+| `job.needs_input` | The job waits for a person. It did not end.       |
+| `job.cancelled`   | The credential that created the job cancelled it. |
+| `job.expired`     | The work passed its time limit.                   |
+
+The body is JSON. `type` is the event and `data.job` is the Job object.
+
+## Verify the signature
+
+The `x-cr-signature` header holds a JWT. The public keys are at `https://<org>.cloudraker.run/.well-known/jwks.json`.
+
+1. Read the raw body bytes. Do not parse the JSON first.
+2. Verify the JWT with the key of its `kid`. Allow RS256 only.
+3. Check `iss` (`https://<org>.cloudraker.run`), `aud` (the exact URL of the endpoint) and `exp`.
+4. Compute the SHA-256 of the raw body as lowercase hex. Compare it with `body_sha256`.
+5. Drop a delivery with a `jti` that you already processed.
+
+Do not act on a webhook before you verify it.
+
+## Retries
+
+- A `2xx` answer within 10 seconds is a success.
+- At most 5 attempts, with a longer wait after each one. A redirect is a failed attempt.
+- Each retry has the same `jti`. The Webhooks page of Dash shows each delivery and can send it again.
 
 ## See also
 
-- [paperwork-runs](../paperwork-runs/SKILL.md) — the polling alternative, and `metadata` for correlating events
+- [paperwork-runs](../paperwork-runs/SKILL.md): read a job when a webhook arrives

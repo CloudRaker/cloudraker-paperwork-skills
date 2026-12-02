@@ -1,7 +1,7 @@
 ---
 name: paperwork-webhooks
 description: |
-  Get a signed webhook when a CloudRaker Paperwork job ends on API v2: `notify` on one job, or a saved endpoint on the Webhooks page of Dash, and RS256 signature checks. Use when production code must react to the end of a job with no polling.
+  Get a signed webhook when a CloudRaker Paperwork job ends on API v2: `notify` on one job, or a saved endpoint on the Webhooks page of the Dashboard, and RS256 signature checks. Use when production code must react to the end of a job with no polling.
 allowed-tools:
   - Bash(npx rakerun *)
 ---
@@ -25,7 +25,7 @@ npx rakerun paperwork extract https://example.com/invoice.pdf --async --json \
 
 `notify` also takes `{"endpoint": "whe_..."}`, the id of a saved endpoint.
 
-**For the organization:** the person adds an endpoint on the Webhooks page of Dash: **Add endpoint**, the URL and the events. With no event filter, the endpoint gets every event.
+**For the organization:** the person adds an endpoint on the Webhooks page of the Dashboard: **Add endpoint**, the URL and the events. With no event filter, the endpoint gets every event.
 
 The URL must use `https`, with 512 characters or fewer.
 
@@ -57,7 +57,7 @@ Do not act on a webhook before you verify it.
 
 - A `2xx` answer within 10 seconds is a success.
 - At most 5 attempts, with a longer wait after each one. A redirect is a failed attempt.
-- Each retry has the same `jti`. The Webhooks page of Dash shows each delivery and can send it again.
+- Each retry has the same `jti`. The Webhooks page of the Dashboard shows each delivery and can send it again.
 
 ## See also
 

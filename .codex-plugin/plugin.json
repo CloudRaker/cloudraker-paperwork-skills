@@ -1,6 +1,6 @@
 {
   "name": "paperwork",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Skills for CloudRaker Paperwork on API v2 with the rakerun CLI: parse, extract, classify, split, fill, redact, generate, convert, transcribe, jobs, webhooks, sign, redline and onboarding.",
   "skills": "./skills",
   "mcpServers": "./.mcp.json",

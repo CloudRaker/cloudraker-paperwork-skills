@@ -17,7 +17,23 @@ Each Paperwork command takes its files as arguments:
 
 The CLI reads a local file, an https URL or a stored file id. It uploads a local file to API v2 first (50 MiB at most).
 
-The CLI uploads a local file for you (`POST /v2/files`). API v2 has no route yet to list, download or delete stored files. Do not try another API for it.
+The CLI uploads a local file for you (`POST /v2/files`).
+
+## Read, download and delete a stored file
+
+API v2 can read, download and delete a stored file by its id. **There is no route to list files**, so keep the ids that you need. The CLI has no command for these routes. Code calls them with an API key that has a capability scope.
+
+| Task     | Route                     | SDK (TypeScript, Python)              | Answer                                                                 |
+| -------- | ------------------------- | ------------------------------------- | ---------------------------------------------------------------------- |
+| Read     | `GET /v2/files/{id}`      | `files.get`                           | The file: `name`, `size`, `content_type`, `status` and `download_url`   |
+| Download | the `download_url`        | none                                  | The bytes. Send no API key to this URL.                                 |
+| Delete   | `DELETE /v2/files/{id}`   | `files.delete`                        | `{ "object": "file", "id": "file_...", "deleted": true }`               |
+
+- `status` is `uploading`, `processing`, `ready` or `failed`. The file has a `download_url` only when `status` is `ready`.
+- The `download_url` is a signed URL that expires. To get a new URL, read the file again.
+- A file id that does not exist, or that belongs to another organization, gives `404 not_found`.
+- Delete removes only a file that `POST /v2/files` uploaded. The output file of a job and an API v1 file give `404 not_found` to a delete, but a read works.
+- A delete cannot be undone. Delete a file only when the person asks for it.
 
 ## Convert
 

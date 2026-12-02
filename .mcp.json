@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "cloudraker": {
+    "cloudraker-docs": {
       "type": "http",
-      "url": "https://mcp.cloudraker.com/"
+      "url": "https://docs.cloudraker.com/_mcp/server"
     }
   }
 }

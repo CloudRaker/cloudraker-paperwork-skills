@@ -11,6 +11,16 @@ npx rakerun whoami    # prints the organization when the login works
 
 The login stores the key in the CLI profile and prints no token. Each Paperwork command then calls API v2 on the host of the organization (`https://<org>.cloudraker.run/v2`).
 
+In CI, set CLOUDRAKER_API_KEY. The CLI then needs no login. Create the key on the API keys page of the Dashboard ([app.cloudraker.com/api-keys](https://app.cloudraker.com/api-keys)).
+
+## Write code
+
+To call the API from your code, use @cloudraker/sdk (TypeScript) or cloudraker-sdk (Python). Both read the key from CLOUDRAKER_API_KEY. See [the SDKs](https://docs.cloudraker.com/paperwork/v2/sdk).
+
+## Docs server
+
+The plugin adds the CloudRaker docs server. It searches the docs. It cannot run jobs.
+
 ## Install the skills
 
 ```bash
@@ -36,7 +46,7 @@ A new person selects **Copy prompt** in the sign-up and pastes the prompt into t
 
 ## Files
 
-The CLI reads a local file, an https URL or a stored file id (`--file-id <id>`). It uploads a local file to API v2 first (50 MiB at most).
+The CLI reads a local file, an https URL or a stored file id (`--file-id <id>`). It uploads a local file to API v2 first (50 MiB at most). API v2 can read, download and delete a stored file by its id. It has no route to list files.
 
 ## Catalog
 
@@ -50,11 +60,11 @@ The CLI reads a local file, an https URL or a stored file id (`--file-id <id>`).
 | [`paperwork-fill`](./skills/paperwork-fill)             | `fill`: a PDF form from values or from source documents                            |
 | [`paperwork-redact`](./skills/paperwork-redact)         | `redact`: remove personal data from documents and audio                            |
 | [`paperwork-compose`](./skills/paperwork-compose)       | `generate`: a PDF from a saved template and data                                   |
-| [`paperwork-files`](./skills/paperwork-files)           | File inputs and `convert`: Markdown, PDF, page image, pages, merge                 |
+| [`paperwork-files`](./skills/paperwork-files)           | File inputs, read, download and delete a file, and `convert`                       |
 | [`paperwork-runs`](./skills/paperwork-runs)             | `jobs`: read, wait for, list and cancel jobs                                       |
 | [`paperwork-webhooks`](./skills/paperwork-webhooks)     | `notify`, saved endpoints and signature checks                                     |
 | [`paperwork-pipeline`](./skills/paperwork-pipeline)     | Several commands on the same files (API v2 has no pipeline route)                  |
-| [`paperwork-sign`](./skills/paperwork-sign)             | `POST /v2/sign` (the CLI has no sign command yet)                                  |
+| [`paperwork-sign`](./skills/paperwork-sign)             | `POST /v2/sign`, the envelope, a new invitation, the void and the audit trail      |
 | [`paperwork-redline`](./skills/paperwork-redline)       | `/v2/redline` tracked changes on `.docx` (the CLI has no redline command yet)      |
 | [`paperwork-spaces`](./skills/paperwork-spaces)         | API v2 has no spaces yet: what to use instead                                      |
 | [`paperwork-agents`](./skills/paperwork-agents)         | API v2 has no Paperwork agents: build a Run agent                                  |

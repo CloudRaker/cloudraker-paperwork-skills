@@ -10,7 +10,7 @@ allowed-tools:
 
 API v2 has redline sessions for Word documents (`/v2/redline`). Only `.docx` works.
 
-**The `rakerun` CLI has no redline command yet.** Code calls the routes with an API key that has the `redline` scope. The person creates the key on the API keys page of Dash (`npx rakerun token list` prints the link). The code reads the key from its own secret store. Never put the key in the chat or in the repository.
+**The `rakerun` CLI has no redline command yet.** Code calls the routes with an API key that has the `redline` scope. The person creates the key on the API keys page of the Dashboard (`npx rakerun token list` prints the link). The code reads the key from its own secret store. Never put the key in the chat or in the repository.
 
 The host is `https://<org>.cloudraker.run`. Send the key as `Authorization: Bearer <key>`.
 

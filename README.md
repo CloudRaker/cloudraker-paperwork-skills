@@ -42,7 +42,7 @@ Or as a Claude Code plugin:
 
 ## Onboarding session
 
-A new person selects **Copy prompt** in the sign-up and pastes the prompt into their agent. The prompt holds an onboarding session link. The session sets up Run, Paperwork or both. The agent signs in with `npx rakerun login --session <id>` and runs a first extraction with `npx rakerun paperwork extract <file> --wait --json` (a local file or an https URL). See [`paperwork-onboarding`](./skills/paperwork-onboarding).
+A new person selects **Copy the prompt for your agent** in the sign-up and pastes the prompt into their agent. The prompt holds an onboarding session link. The session sets up Run, Paperwork or both. The agent signs in with `npx rakerun login --session <id>` and runs a first extraction with `npx rakerun paperwork extract <file> --wait --json` (a local file or an https URL). See [`paperwork-onboarding`](./skills/paperwork-onboarding).
 
 ## Files
 

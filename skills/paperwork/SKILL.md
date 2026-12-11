@@ -13,7 +13,7 @@ CloudRaker Paperwork does document tasks through API v2, on the host of the orga
 - `npx rakerun paperwork <command> ...` starts one job: `parse`, `extract`, `classify`, `split`, `fill`, `redact`, `generate`, `convert` or `transcribe`.
 - `npx rakerun jobs <list|get|cancel>` reads and stops jobs.
 
-**With an onboarding session:** the person pasted a prompt with a session link ("Copy prompt" in the sign-up or the console). Send a GET request to the link and follow its steps. See [paperwork-onboarding](../paperwork-onboarding/SKILL.md).
+**With an onboarding session:** the person pasted a prompt with a session link ("Copy the prompt for your agent" in the sign-up). Send a GET request to the link and follow its steps. See [paperwork-onboarding](../paperwork-onboarding/SKILL.md).
 
 ## Sign in
 

@@ -1,7 +1,7 @@
 ---
 name: paperwork-onboarding
 description: |
-  Set up CloudRaker Paperwork for a person through an onboarding session, from the first prompt to a first extraction on a document of the person. Send a GET request to the session link, follow its steps, interview the person, connect with `npx rakerun login --session <id>`, then run a first extraction on API v2 with `npx rakerun paperwork extract <file> --wait --json` and show the result. Use when a person pastes a prompt with an onboarding session link (the "Copy prompt" action of the sign-up or the console), or asks you to set up or get started with CloudRaker Paperwork.
+  Set up CloudRaker Paperwork for a person through an onboarding session, from the first prompt to a first extraction on a document of the person. Send a GET request to the session link, follow its steps, interview the person, connect with `npx rakerun login --session <id>`, then run a first extraction on API v2 with `npx rakerun paperwork extract <file> --wait --json` and show the result. Use when a person pastes a prompt with an onboarding session link (the "Copy the prompt for your agent" action of the sign-up), or asks you to set up or get started with CloudRaker Paperwork.
 ---
 
 # Paperwork onboarding
@@ -30,7 +30,7 @@ The prompt holds a session link. Send a GET request to it. The answer is markdow
 | The person selected Connect | The login command ends                                                                           |
 | The build steps             | Do the steps for each product that the session gives. For Paperwork, do section 3                |
 
-After the login, the session closes, and its link answers "Session not found". This is correct. If you do not know whether the login ended, run `npx rakerun whoami`. When it prints an organization, the login is done. When it fails, ask the person to select "Copy prompt" again. Outside production, the session step gives the exact login command with its origin flag: copy it as it is.
+After the login, the session closes, and its link answers "Session not found". This is correct. If you do not know whether the login ended, run `npx rakerun whoami`. When it prints an organization, the login is done. When it fails, ask the person to copy a new prompt in the sign-up. Outside production, the session step gives the exact login command with its origin flag: copy it as it is.
 
 ## 2. Interview: why the person is here
 
@@ -75,6 +75,6 @@ Do not propose sign, redline, spaces, pipelines or document agents in the onboar
 
 ## Errors
 
-- `401` or "not logged in": the login did not end. Run `npx rakerun whoami`. If it fails, ask the person to select "Copy prompt" again.
+- `401` or "not logged in": the login did not end. Run `npx rakerun whoami`. If it fails, ask the person to copy a new prompt in the sign-up.
 - `402`: the credits are used up. Send the person to the Billing page. Do not try again.
 - `403`: the key cannot do this command. Tell the person, and do not try another key.

@@ -42,7 +42,7 @@ There are three commands so that you can check the segments between step 1 and s
 
 If you already know the page ranges, skip step 1. Split then uses no model.
 
-`classifyRunId` on split takes only a run id of the older API. A `job_` id fails the job. Always send `segments`.
+`classifyRunId` on split takes the `job_` id of a succeeded page-mode classify job. Split then copies its segments. Send `segments` to cut other ranges.
 
 ## Classify: the descriptions give the accuracy
 
